@@ -12,6 +12,36 @@ export interface CreateAppOptions {
 export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
+  // CORS middleware for Netlify frontend and local development
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestOrigin = req.headers.origin;
+    const configuredOrigins = (process.env.CORS_ORIGIN ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+
+    const isAllowed =
+      !requestOrigin ||
+      configuredOrigins.includes('*') ||
+      configuredOrigins.includes(requestOrigin) ||
+      /^https:\/\/[a-z0-9-]+\.netlify\.app$/i.test(requestOrigin) ||
+      /^http:\/\/localhost:\d+$/i.test(requestOrigin);
+
+    if (requestOrigin && isAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  });
+
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', healthRouter);
