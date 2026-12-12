@@ -5,7 +5,7 @@
  * different backends per environment without rebuilding:
  *   - Local development: unset (or http://localhost:3000) -> relative /api paths
  *     hit the co-located Express server.
- *   - Netlify production: https://briefready-api-gx4s.onrender.com
+ *   - Production: set VITE_API_BASE_URL to your Render backend URL
  *
  * Only variables prefixed with VITE_ are exposed to Vite client code.
  * The direct member-access form below is intentionally used so Vite inlines
