@@ -5,6 +5,7 @@ import {
   type ProjectRequest,
   type StructuredExtractionResult,
 } from '../types/request';
+import { apiUrl } from './base';
 
 export interface ExtractRequestSuccess {
   ok: true;
@@ -99,7 +100,7 @@ export async function extractRequest(
 
   try {
     const response = await fetchImpl(
-      `/api/requests/${encodeURIComponent(request.id)}/extract`,
+      apiUrl(`/api/requests/${encodeURIComponent(request.id)}/extract`),
       {
         method: 'POST',
         headers: {

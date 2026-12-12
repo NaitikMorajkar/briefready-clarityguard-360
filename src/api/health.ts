@@ -1,4 +1,5 @@
 import { healthResponseSchema, type HealthResponse } from '../../shared/health';
+import { apiUrl } from './base';
 
 export interface HealthCheckSuccess {
   ok: true;
@@ -22,7 +23,7 @@ export async function fetchBackendHealth(
   const startedAt = performance.now();
 
   try {
-    const response = await fetch('/api/health', {
+    const response = await fetch(apiUrl('/api/health'), {
       method: 'GET',
       headers: {
         Accept: 'application/json',
