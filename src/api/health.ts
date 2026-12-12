@@ -1,0 +1,76 @@
+import { healthResponseSchema, type HealthResponse } from '../../shared/health';
+
+export interface HealthCheckSuccess {
+  ok: true;
+  data: HealthResponse;
+  latencyMs: number;
+  checkedAt: Date;
+}
+
+export interface HealthCheckFailure {
+  ok: false;
+  error: string;
+  latencyMs: number;
+  checkedAt: Date;
+}
+
+export type HealthCheckOutcome = HealthCheckSuccess | HealthCheckFailure;
+
+export async function fetchBackendHealth(
+  signal?: AbortSignal
+): Promise<HealthCheckOutcome> {
+  const startedAt = performance.now();
+
+  try {
+    const response = await fetch('/api/health', {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      cache: 'no-store',
+      signal,
+    });
+
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+    const checkedAt = new Date();
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: `Backend responded with HTTP ${response.status} ${response.statusText}`,
+        latencyMs,
+        checkedAt,
+      };
+    }
+
+    const rawBody: unknown = await response.json();
+    const parsed = healthResponseSchema.safeParse(rawBody);
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: 'Backend response failed Zod schema validation.',
+        latencyMs,
+        checkedAt,
+      };
+    }
+
+    return {
+      ok: true,
+      data: parsed.data,
+      latencyMs,
+      checkedAt,
+    };
+  } catch (err) {
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+    const message =
+      err instanceof Error ? err.message : 'Unable to reach the backend service.';
+
+    return {
+      ok: false,
+      error: message,
+      latencyMs,
+      checkedAt: new Date(),
+    };
+  }
+}
