@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import { apiUrl } from '../api/base';
 import type { HealthCheckOutcome } from '../api/health';
 
 interface HealthStatusCardProps {
@@ -138,7 +139,13 @@ export function HealthStatusCard({
         </dl>
       ) : (
         <div className="pt-4 text-xs text-slate-400">
-          Ensure the Express server is running on port 3000 and retry verification.
+          Target endpoint:{' '}
+          <span className="font-mono text-slate-300">
+            {outcome?.targetUrl ?? apiUrl('/api/health')}
+          </span>
+          . Check network connectivity, CORS allowed origins, and{' '}
+          <span className="font-mono text-slate-300">VITE_API_BASE_URL</span>{' '}
+          configuration, then retry verification.
         </div>
       )}
     </section>

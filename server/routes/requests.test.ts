@@ -587,5 +587,53 @@ describe('Milestone 3.3 — Extraction API Route (Mocked)', () => {
       assert.equal(body.extraction.functionalRequirements.length, 1);
     });
   });
+
+  it('16. returns CORS headers on GET and OPTIONS /api/health for Netlify origin and rejects unauthorized origins', async () => {
+    const netlifyOrigin = 'https://briefreadyclarityguard-360.netlify.app';
+    const prevCors = process.env.CORS_ORIGIN;
+    process.env.CORS_ORIGIN = `${netlifyOrigin}/`;
+
+    try {
+      const mockExtract: ExtractBriefFn = async () => {
+        throw new Error('Not used in health/CORS test');
+      };
+
+      await withTestServer(mockExtract, async (baseUrl) => {
+        const getRes = await fetch(`${baseUrl}/api/health`, {
+          headers: { Origin: netlifyOrigin },
+        });
+        assert.equal(getRes.status, 200);
+        assert.equal(getRes.headers.get('access-control-allow-origin'), netlifyOrigin);
+
+        const optionsRes = await fetch(`${baseUrl}/api/health`, {
+          method: 'OPTIONS',
+          headers: {
+            Origin: netlifyOrigin,
+            'Access-Control-Request-Method': 'GET',
+            'Access-Control-Request-Headers': 'Content-Type',
+          },
+        });
+        assert.equal(optionsRes.status, 204);
+        assert.equal(optionsRes.headers.get('access-control-allow-origin'), netlifyOrigin);
+        assert.equal(optionsRes.headers.get('access-control-allow-methods'), 'GET,POST,OPTIONS');
+        assert.equal(
+          optionsRes.headers.get('access-control-allow-headers'),
+          'Content-Type,Authorization'
+        );
+
+        const blockedRes = await fetch(`${baseUrl}/api/health`, {
+          headers: { Origin: 'https://evil.example.com' },
+        });
+        assert.equal(blockedRes.status, 200);
+        assert.equal(blockedRes.headers.get('access-control-allow-origin'), null);
+      });
+    } finally {
+      if (prevCors === undefined) {
+        delete process.env.CORS_ORIGIN;
+      } else {
+        process.env.CORS_ORIGIN = prevCors;
+      }
+    }
+  });
 });
 

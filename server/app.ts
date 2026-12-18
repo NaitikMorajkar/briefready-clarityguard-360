@@ -17,13 +17,14 @@ export function createApp(options: CreateAppOptions = {}) {
     const requestOrigin = req.headers.origin;
     const configuredOrigins = (process.env.CORS_ORIGIN ?? '')
       .split(',')
-      .map((o) => o.trim())
+      .map((o) => o.trim().replace(/\/$/, ''))
       .filter(Boolean);
 
     const isAllowed =
       !requestOrigin ||
       configuredOrigins.includes('*') ||
       configuredOrigins.includes(requestOrigin) ||
+      /^https:\/\/[a-z0-9-]+\.netlify\.app$/i.test(requestOrigin) ||
       /^http:\/\/localhost:\d+$/i.test(requestOrigin);
 
     if (requestOrigin && isAllowed) {

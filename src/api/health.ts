@@ -6,6 +6,7 @@ export interface HealthCheckSuccess {
   data: HealthResponse;
   latencyMs: number;
   checkedAt: Date;
+  targetUrl?: string;
 }
 
 export interface HealthCheckFailure {
@@ -13,6 +14,7 @@ export interface HealthCheckFailure {
   error: string;
   latencyMs: number;
   checkedAt: Date;
+  targetUrl?: string;
 }
 
 export type HealthCheckOutcome = HealthCheckSuccess | HealthCheckFailure;
@@ -21,9 +23,10 @@ export async function fetchBackendHealth(
   signal?: AbortSignal
 ): Promise<HealthCheckOutcome> {
   const startedAt = performance.now();
+  const targetUrl = apiUrl('/api/health');
 
   try {
-    const response = await fetch(apiUrl('/api/health'), {
+    const response = await fetch(targetUrl, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -41,6 +44,7 @@ export async function fetchBackendHealth(
         error: `Backend responded with HTTP ${response.status} ${response.statusText}`,
         latencyMs,
         checkedAt,
+        targetUrl,
       };
     }
 
@@ -53,6 +57,7 @@ export async function fetchBackendHealth(
         error: 'Backend response failed Zod schema validation.',
         latencyMs,
         checkedAt,
+        targetUrl,
       };
     }
 
@@ -61,17 +66,24 @@ export async function fetchBackendHealth(
       data: parsed.data,
       latencyMs,
       checkedAt,
+      targetUrl,
     };
   } catch (err) {
     const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
-    const message =
+    const rawMessage =
       err instanceof Error ? err.message : 'Unable to reach the backend service.';
+    const isNetworkOrCors =
+      err instanceof TypeError && /failed to fetch/i.test(rawMessage);
+    const message = isNetworkOrCors
+      ? `Network or CORS error reaching ${targetUrl}. Confirm the backend allows this site's Origin and VITE_API_BASE_URL is configured.`
+      : rawMessage;
 
     return {
       ok: false,
       error: message,
       latencyMs,
       checkedAt: new Date(),
+      targetUrl,
     };
   }
 }
