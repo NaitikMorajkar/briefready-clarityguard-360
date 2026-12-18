@@ -4,7 +4,6 @@ import {
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
-  useSpring,
   useTransform,
 } from 'motion/react';
 import { ArrowDown, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
@@ -18,28 +17,35 @@ export function IntroHero3D({ onSkipToWorkspace }: IntroHero3DProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const rafRef = useRef<number | null>(null);
   const shouldReduceMotion = useReducedMotion();
+  const lastVideoUpdateRef = useRef<number>(0);
+  const VIDEO_UPDATE_THROTTLE_MS = 16;
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ['start start', 'end end'],
   });
 
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 120,
-    damping: 28,
-    restDelta: 0.001,
-  });
+  // Direct 1:1 mapping — animation advances exactly as fast as the user scrolls.
+  // No spring smoothing, no lag, no artificial delay.
+  const heroOverlayOpacity = useTransform(scrollYProgress, [0, 0.14], [1, 0]);
+  const heroOverlayY = useTransform(scrollYProgress, [0, 0.14], [0, -24]);
+  const progressWidth = useTransform(scrollYProgress, [0, 1], ['0%', '100%']);
 
-  const progressWidth = useTransform(smoothProgress, [0, 1], ['0%', '100%']);
-  const heroOverlayOpacity = useTransform(smoothProgress, [0, 0.14], [1, 0]);
-  const heroOverlayY = useTransform(smoothProgress, [0, 0.14], [0, -24]);
-
-  useMotionValueEvent(smoothProgress, 'change', (latest) => {
+  // Scroll-scrubbed video: video.currentTime follows scroll progress directly.
+  // Throttled to ~60fps to avoid over-seeking on very fast scrolls while keeping
+  // the response immediate and proportional to scroll speed.
+  useMotionValueEvent(scrollYProgress, 'change', (latest) => {
     if (shouldReduceMotion) return;
     const video = videoRef.current;
     if (!video || !Number.isFinite(video.duration) || video.duration <= 0) {
       return;
     }
+
+    const now = performance.now();
+    if (now - lastVideoUpdateRef.current < VIDEO_UPDATE_THROTTLE_MS) {
+      return;
+    }
+    lastVideoUpdateRef.current = now;
 
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -104,7 +110,7 @@ export function IntroHero3D({ onSkipToWorkspace }: IntroHero3DProps) {
       className="relative h-[350vh] w-full bg-[#060B16] text-slate-100"
     >
       <div className="sticky top-0 flex h-screen w-full flex-col items-center justify-center overflow-hidden">
-        {/* Scroll-scrubbed Video */}
+        {/* Scroll-scrubbed Video: currentTime follows scroll progress directly */}
         <video
           ref={videoRef}
           src="/video.mp4"

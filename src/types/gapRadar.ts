@@ -25,6 +25,7 @@ export const detectedGapSchema = z.object({
   impactRationale: z.string().min(1),
   clarificationQuestions: z.array(z.string().min(1)),
   sourceContext: z.string().optional(),
+  priorityScore: z.number().int().min(0).max(100).optional(),
 });
 
 export type DetectedGap = z.infer<typeof detectedGapSchema>;

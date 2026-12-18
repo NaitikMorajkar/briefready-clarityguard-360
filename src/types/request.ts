@@ -73,14 +73,17 @@ export type CreateProjectRequestInput = z.input<typeof createProjectRequestSchem
 
 export const projectRequestSchema = z.object({
   id: z.string().min(1),
+  userId: z.string().trim().min(1).optional(),
   projectName: z.string().min(1),
   clientName: z.string(),
   originalRequest: z.string().min(1),
   additionalContext: z.string(),
   createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime().optional(),
   status: requestStatusSchema,
   extraction: structuredExtractionResultSchema.optional(),
   signOffRecord: signOffRecordSchema.optional(),
+  approvedScenario: z.unknown().nullable().optional(),
 });
 
 export type ProjectRequest = z.infer<typeof projectRequestSchema>;
@@ -92,5 +95,8 @@ export type WorkspaceView =
   | 'dashboard'
   | 'new-request'
   | 'history'
-  | 'clarityguard';
+  | 'clarityguard'
+  | 'impact-simulator'
+  | 'vault'
+  | 'scope-drift';
 

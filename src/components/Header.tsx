@@ -11,6 +11,7 @@ interface HeaderProps {
   onOpenHealthModal: () => void;
   onOpenMobileSidebar: () => void;
   onNavigateNewRequest: () => void;
+  onNavigateToScopeDrift?: () => void;
 }
 
 export function Header({
@@ -22,6 +23,7 @@ export function Header({
   onOpenHealthModal,
   onOpenMobileSidebar,
   onNavigateNewRequest,
+  onNavigateToScopeDrift,
 }: HeaderProps) {
   const renderConnectionBadge = () => {
     if (isCheckingHealth && !healthOutcome) {
@@ -98,6 +100,14 @@ export function Header({
               <span>Create New Request</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onNavigateToScopeDrift}
+            className="min-h-[36px] rounded-lg border border-slate-700 bg-transparent px-3 py-1.5 text-xs font-medium text-teal-400 hover:border-teal-500 hover:text-teal-300 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+          >
+            Scope Drift
+          </button>
         </div>
       </div>
     </header>

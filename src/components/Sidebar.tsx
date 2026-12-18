@@ -2,10 +2,13 @@ import {
   AlertCircle,
   CheckCircle2,
   FilePlus2,
+  FileText,
   History,
   LayoutDashboard,
   RefreshCw,
   ShieldCheck,
+  User,
+  Zap,
   X,
 } from 'lucide-react';
 import type { HealthCheckOutcome } from '../api/health';
@@ -20,6 +23,7 @@ interface SidebarProps {
   onOpenHealthModal: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  onNavigateToScopeDrift?: () => void;
 }
 
 interface NavItem {
@@ -33,6 +37,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'new-request', label: 'New Request', icon: FilePlus2 },
   { id: 'history', label: 'Request History', icon: History },
   { id: 'clarityguard', label: 'ClarityGuard Workspace', icon: ShieldCheck },
+  { id: 'impact-simulator', label: 'Impact Simulator', icon: Zap },
+  { id: 'vault', label: 'Project Vault', icon: User },
+  { id: 'scope-drift', label: 'Scope Drift Detector', icon: FileText },
 ];
 
 export function Sidebar({
@@ -44,6 +51,7 @@ export function Sidebar({
   onOpenHealthModal,
   isMobileOpen,
   onCloseMobile,
+  onNavigateToScopeDrift,
 }: SidebarProps) {
   const handleNavigate = (view: WorkspaceView) => {
     onSelectView(view);
@@ -155,6 +163,18 @@ export function Sidebar({
         >
           {renderStatusIndicator()}
           <span className="font-mono text-[11px] text-slate-400 shrink-0">API</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onNavigateToScopeDrift?.();
+            onCloseMobile();
+          }}
+          className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg border border-slate-700 bg-transparent px-3 py-2 text-left text-xs font-medium text-teal-400 transition-colors hover:border-teal-500 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+        >
+          <span>Scope Drift Detector</span>
+          <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
       </div>
     </div>

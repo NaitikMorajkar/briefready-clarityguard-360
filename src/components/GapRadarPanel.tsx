@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { DetectedGap, GapRadarSummary, GapSeverity } from '../types/gapRadar';
+import { computeGapPriority } from '../lib/gapRadarEngine';
 
 interface GapRadarPanelProps {
   summary: GapRadarSummary;
@@ -51,6 +52,12 @@ export function GapRadarPanel({ summary, projectName }: GapRadarPanelProps) {
     }
     return summary.gaps.filter((gap) => gap.severity === severityFilter);
   }, [summary.gaps, severityFilter]);
+
+  const priorityGaps = useMemo(() => {
+    return [...summary.gaps]
+      .sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
+      .slice(0, 5);
+  }, [summary.gaps]);
 
   return (
     <div className="space-y-6">
@@ -153,6 +160,66 @@ export function GapRadarPanel({ summary, projectName }: GapRadarPanelProps) {
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Top Priority Gaps */}
+      <section className="rounded-xl border border-slate-800 bg-[#0E1729] p-6">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-teal-400" aria-hidden="true" />
+            <h3 className="font-display text-base font-semibold text-slate-50">
+              Top Priority Gaps
+            </h3>
+          </div>
+          <p className="text-xs text-slate-400">
+            Ranked by priority score (severity × category × confidence × conflict cross-reference).
+          </p>
+        </div>
+        <div className="space-y-3">
+          {priorityGaps.length === 0 ? (
+            <div className="rounded-lg border border-slate-800 bg-[#080E1A] p-6 text-center text-sm text-slate-400">
+              No priority gaps identified.
+            </div>
+          ) : (
+            priorityGaps.map((gap) => (
+              <article
+                key={gap.id}
+                className="rounded-lg border border-slate-800 bg-[#080E1A] p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-teal-400 tabular-nums">
+                      {gap.id}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${getSeverityBadgeStyles(
+                        gap.severity
+                      )}`}
+                    >
+                      {formatSeverityLabel(gap.severity)}
+                    </span>
+                    <span
+                      className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium text-slate-400 border-slate-700 bg-slate-900/70"
+                    >
+                      Priority: {gap.priorityScore ?? 0}/100
+                    </span>
+                  </div>
+                  <span
+                    className={`text-xs uppercase tracking-wider text-slate-400`}
+                  >
+                    {gap.category.replace('_', ' ')}
+                  </span>
+                </div>
+                <h4 className="mt-1 font-display text-sm font-semibold text-slate-50">
+                  {gap.title}
+                </h4>
+                <p className="text-xs leading-relaxed text-slate-300">
+                  {gap.description}
+                </p>
+              </article>
+            ))
+          )}
         </div>
       </section>
 

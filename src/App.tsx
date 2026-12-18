@@ -10,12 +10,19 @@ import { DeleteConfirmModal } from './components/DeleteConfirmModal';
 import { IntroHero3D } from './components/IntroHero3D';
 import { Layout } from './components/Layout';
 import { NewRequestWorkspace } from './components/NewRequestWorkspace';
+import { RequirementImpactSimulator } from './components/RequirementImpactSimulator';
 import { RequestDetailModal } from './components/RequestDetailModal';
 import { RequestHistory } from './components/RequestHistory';
+import { ScopeDriftDetector } from './components/scopeDrift/ScopeDriftDetector';
+import { MyProjects } from './components/vault/MyProjects';
+import { SaveProjectDialog } from './components/vault/ProjectDialogs';
 import {
   runExtractionTransition,
   type ExtractionSuccessNotice,
 } from './lib/extractionWorkflow';
+import {
+  saveLocalVaultProject,
+} from './lib/localVault';
 import {
   createAndSaveRequest,
   loadStoredRequests,
@@ -25,6 +32,8 @@ import {
 import type {
   CreateProjectRequestInput,
   ProjectRequest,
+  RequestStatus,
+  StructuredExtractionResult,
   WorkspaceView,
 } from './types/request';
 import type { SignOffRecord } from './types/signOff';
@@ -50,9 +59,22 @@ const VIEW_METADATA: Record<
     description:
       'Structured extraction and evidence tracing grounded strictly in the client brief.',
   },
+  'impact-simulator': {
+    title: 'Requirement Impact Simulator',
+    description:
+      'Simulate the impact of proposed requirement changes on verified project evidence.',
+  },
+  vault: {
+    title: 'Project Vault',
+    description: 'Your saved project briefs, stored locally in this browser.',
+  },
+  'scope-drift': {
+    title: 'Scope Drift Detector',
+    description: 'Compare new client requests against the approved baseline.',
+  },
 };
 
-export default function App() {
+function AppWithAuth() {
   const [activeView, setActiveView] = useState<WorkspaceView>('dashboard');
   const [requests, setRequests] = useState<ProjectRequest[]>(() =>
     loadStoredRequests()
@@ -72,6 +94,12 @@ export default function App() {
   >({});
   const [lastSuccessNotice, setLastSuccessNotice] =
     useState<ExtractionSuccessNotice | null>(null);
+
+  const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [saveDialogRequest, setSaveDialogRequest] = useState<ProjectRequest | null>(null);
+  const [saveDialogExtraction, setSaveDialogExtraction] = useState<StructuredExtractionResult | null>(null);
+  const [saveDialogSignOff, setSaveDialogSignOff] = useState<SignOffRecord | null>(null);
+  const [saveDialogScenario, setSaveDialogScenario] = useState<unknown | null>(null);
 
   const inFlightExtractionIdsRef = useRef<Set<string>>(new Set());
   const requestsRef = useRef<ProjectRequest[]>(requests);
@@ -186,87 +214,198 @@ export default function App() {
     []
   );
 
+  const handleOpenSaveDialog = useCallback(
+    (request: ProjectRequest, extraction: any, signOffRecord: any, approvedScenario: any) => {
+      setSaveDialogRequest(request);
+      setSaveDialogExtraction(extraction);
+      setSaveDialogSignOff(signOffRecord);
+      setSaveDialogScenario(approvedScenario);
+      setShowSaveDialog(true);
+    },
+    []
+  );
+
+  const handleSaveToVault = useCallback(() => {
+    if (!saveDialogRequest) return;
+
+    const input = {
+      projectName: saveDialogRequest.projectName,
+      clientName: saveDialogRequest.clientName,
+      originalRequest: saveDialogRequest.originalRequest,
+      additionalContext: saveDialogRequest.additionalContext,
+      status: saveDialogRequest.status,
+      extraction: saveDialogExtraction,
+      signOffRecord: saveDialogSignOff,
+      approvedScenario: saveDialogScenario,
+    };
+
+    const result = saveLocalVaultProject(input);
+    if (result.ok) {
+      setShowSaveDialog(false);
+      setSaveDialogRequest(null);
+      setSaveDialogExtraction(null);
+      setSaveDialogSignOff(null);
+      setSaveDialogScenario(null);
+    }
+  }, [saveDialogRequest, saveDialogExtraction, saveDialogSignOff, saveDialogScenario]);
+
+  const handleCloseSaveDialog = useCallback(() => {
+    setShowSaveDialog(false);
+    setSaveDialogRequest(null);
+    setSaveDialogExtraction(null);
+    setSaveDialogSignOff(null);
+    setSaveDialogScenario(null);
+  }, []);
+
   const currentMeta = VIEW_METADATA[activeView];
 
   return (
     <>
       <IntroHero3D />
-      <Layout
-        activeView={activeView}
-        onSelectView={setActiveView}
-        pageTitle={currentMeta.title}
-        pageDescription={currentMeta.description}
-        requestCount={requests.length}
-        healthOutcome={healthOutcome}
-        isCheckingHealth={isCheckingHealth}
-        onRefreshHealth={() => {
-          void runHealthCheck();
-        }}
-      >
-        {activeView === 'dashboard' && (
-          <Dashboard
-            requests={requests}
-            onNavigate={setActiveView}
-            onOpenRequest={setSelectedRequest}
-          />
-        )}
+        <Layout
+          activeView={activeView}
+          onSelectView={setActiveView}
+          pageTitle={currentMeta.title}
+          pageDescription={currentMeta.description}
+          requestCount={requests.length}
+          healthOutcome={healthOutcome}
+          isCheckingHealth={isCheckingHealth}
+          onRefreshHealth={() => {
+            void runHealthCheck();
+          }}
+        >
+          {activeView === 'dashboard' && (
+            <Dashboard
+              requests={requests}
+              onNavigate={setActiveView}
+              onOpenRequest={setSelectedRequest}
+            />
+          )}
 
-        {activeView === 'new-request' && (
-          <NewRequestWorkspace
-            onSaveRequest={handleSaveRequest}
-            onOpenRequest={setSelectedRequest}
-            onNavigate={setActiveView}
-          />
-        )}
+          {activeView === 'new-request' && (
+            <NewRequestWorkspace
+              onSaveRequest={handleSaveRequest}
+              onOpenRequest={setSelectedRequest}
+              onNavigate={setActiveView}
+            />
+          )}
 
-        {activeView === 'history' && (
-          <RequestHistory
-            requests={requests}
-            extractingIds={extractingIds}
-            extractionErrors={extractionErrors}
-            onExtractRequest={(request) => {
-              void handleExtractRequest(request);
-            }}
-            onOpenExtraction={handleOpenExtraction}
-            onDismissExtractionError={handleDismissError}
-            onOpenRequest={setSelectedRequest}
-            onRequestDelete={setPendingDeleteRequest}
-            onNavigate={setActiveView}
-          />
-        )}
+          {activeView === 'history' && (
+            <RequestHistory
+              requests={requests}
+              extractingIds={extractingIds}
+              extractionErrors={extractionErrors}
+              onExtractRequest={(request) => {
+                void handleExtractRequest(request);
+              }}
+              onOpenExtraction={handleOpenExtraction}
+              onDismissExtractionError={handleDismissError}
+              onOpenRequest={setSelectedRequest}
+              onRequestDelete={setPendingDeleteRequest}
+              onNavigate={setActiveView}
+            />
+          )}
 
-        {activeView === 'clarityguard' && (
-          <AnalysisResults
-            requests={requests}
-            selectedRequestId={selectedAnalysisRequestId}
-            onSelectRequestId={setSelectedAnalysisRequestId}
-            extractingIds={extractingIds}
-            extractionErrors={extractionErrors}
-            successNotice={lastSuccessNotice}
-            onDismissSuccessNotice={() => setLastSuccessNotice(null)}
-            onDismissExtractionError={handleDismissError}
-            onExtractRequest={(request) => {
-              void handleExtractRequest(request);
-            }}
-            onOpenRequestDetail={setSelectedRequest}
-            onNavigate={setActiveView}
-            onUpdateSignOff={handleUpdateSignOff}
-          />
-        )}
-      </Layout>
+          {activeView === 'clarityguard' && (
+            <AnalysisResults
+              requests={requests}
+              selectedRequestId={selectedAnalysisRequestId}
+              onSelectRequestId={setSelectedAnalysisRequestId}
+              extractingIds={extractingIds}
+              extractionErrors={extractionErrors}
+              successNotice={lastSuccessNotice}
+              onDismissSuccessNotice={() => setLastSuccessNotice(null)}
+              onDismissExtractionError={handleDismissError}
+              onExtractRequest={(request) => {
+                void handleExtractRequest(request);
+              }}
+              onOpenRequestDetail={setSelectedRequest}
+              onNavigate={setActiveView}
+              onUpdateSignOff={handleUpdateSignOff}
+              onSaveToVault={handleOpenSaveDialog}
+            />
+          )}
 
-      <RequestDetailModal
-        request={selectedRequest}
-        onClose={() => setSelectedRequest(null)}
-        onRequestDelete={(request) => setPendingDeleteRequest(request)}
-      />
+          {activeView === 'impact-simulator' && (
+            <RequirementImpactSimulator
+              requests={requests}
+              selectedRequestId={selectedAnalysisRequestId}
+              onSelectRequestId={setSelectedAnalysisRequestId}
+              onNavigate={setActiveView}
+            />
+          )}
 
-      <DeleteConfirmModal
-        request={pendingDeleteRequest}
-        onCancel={() => setPendingDeleteRequest(null)}
-        onConfirm={handleConfirmDelete}
-      />
-    </>
-  );
+          {activeView === 'vault' && (
+            <MyProjects
+              onOpenProject={(project) => {
+                setSelectedAnalysisRequestId(project.id);
+                setActiveView('clarityguard');
+                setRequests((prev) => {
+                  const existing = prev.find((r) => r.id === project.id);
+                  if (existing) {
+                    return prev;
+                  }
+                  return [
+                    {
+                      ...project,
+                      extraction: undefined,
+                      signOffRecord: undefined,
+                      approvedScenario: undefined,
+                    } as ProjectRequest,
+                    ...prev,
+                  ];
+                });
+              }}
+              onSaveNewProject={() => {
+                setActiveView('new-request');
+              }}
+            />
+          )}
+
+          {activeView === 'scope-drift' && (
+            <ScopeDriftDetector
+              requests={requests}
+              selectedRequestId={selectedAnalysisRequestId}
+              onSelectRequestId={setSelectedAnalysisRequestId}
+              onSendToImpactSimulator={(changeId, change) => {
+                setActiveView('impact-simulator');
+                setSelectedAnalysisRequestId(changeId);
+              }}
+              onRequestClarification={(changeId, change, question) => {
+                setActiveView('clarityguard');
+                setSelectedAnalysisRequestId(changeId);
+              }}
+              onNavigate={setActiveView}
+            />
+          )}
+
+          {/* Save to vault dialog */}
+          {showSaveDialog && saveDialogRequest && (
+            <SaveProjectDialog
+              open={showSaveDialog}
+              onClose={handleCloseSaveDialog}
+              onSaved={handleSaveToVault}
+              currentRequest={saveDialogRequest}
+              extraction={saveDialogExtraction}
+              signOffRecord={saveDialogSignOff}
+              approvedScenario={saveDialogScenario}
+            />
+          )}
+        </Layout>
+        <RequestDetailModal
+          request={selectedRequest}
+          onClose={() => setSelectedRequest(null)}
+          onRequestDelete={(request) => setPendingDeleteRequest(request)}
+        />
+        <DeleteConfirmModal
+          request={pendingDeleteRequest}
+          onCancel={() => setPendingDeleteRequest(null)}
+          onConfirm={handleConfirmDelete}
+        />
+      </>
+    );
 }
 
+export default function App() {
+  return <AppWithAuth />;
+}

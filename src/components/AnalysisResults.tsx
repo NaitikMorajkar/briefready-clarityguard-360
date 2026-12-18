@@ -10,6 +10,7 @@ import {
   Loader2,
   Quote,
   RotateCw,
+  Save as SaveIcon,
   ShieldCheck,
   Sparkles,
   X,
@@ -21,6 +22,7 @@ import {
   resolveActiveWorkspaceRequest,
   type ExtractionSuccessNotice,
 } from '../lib/extractionWorkflow';
+import { getFirstConfirmedItem } from '../lib/evidenceTrace';
 import type {
   ConfidenceLevel,
   ExtractedItem,
@@ -37,6 +39,7 @@ import { detectProjectConflicts } from '../lib/conflictDetectorEngine';
 import { ScopeGuardPanel } from './ScopeGuardPanel';
 import { analyzeProjectScope } from '../lib/scopeGuardEngine';
 import { ClientReviewPanel } from './ClientReviewPanel';
+import { ClarificationWorkspacePanel } from './ClarificationWorkspacePanel';
 import { ReadinessAndExportPanel } from './ReadinessAndExportPanel';
 import { SignOffPanel } from './SignOffPanel';
 import { compileComprehensiveProjectReport } from '../lib/projectReport';
@@ -55,6 +58,12 @@ interface AnalysisResultsProps {
   onOpenRequestDetail: (request: ProjectRequest) => void;
   onNavigate: (view: WorkspaceView) => void;
   onUpdateSignOff?: (requestId: string, signOff: SignOffRecord) => void;
+  onSaveToVault?: (
+    request: ProjectRequest,
+    extraction: StructuredExtractionResult | null,
+    signOffRecord: SignOffRecord | null,
+    approvedScenario: unknown | null
+  ) => void;
 }
 
 type EpistemicFilter = 'all' | 'confirmed' | 'inferred';
@@ -166,6 +175,7 @@ export function AnalysisResults({
   onOpenRequestDetail,
   onNavigate,
   onUpdateSignOff,
+  onSaveToVault,
 }: AnalysisResultsProps) {
   const [epistemicFilter, setEpistemicFilter] = useState<EpistemicFilter>('all');
   const [traceModalItem, setTraceModalItem] = useState<ExtractedItem | null>(null);
@@ -174,6 +184,7 @@ export function AnalysisResults({
     | 'gap-radar'
     | 'conflict-detector'
     | 'scope-guard'
+    | 'clarification-workspace'
     | 'client-review'
     | 'sign-off'
     | 'readiness-export'
@@ -183,17 +194,6 @@ export function AnalysisResults({
     () => resolveActiveWorkspaceRequest(requests, selectedRequestId),
     [requests, selectedRequestId]
   );
-
-  const gapSummary = useMemo(() => {
-    if (!activeRequest?.extraction) {
-      return null;
-    }
-    return analyzeProjectGaps(
-      activeRequest.extraction,
-      activeRequest.originalRequest,
-      activeRequest.additionalContext
-    );
-  }, [activeRequest]);
 
   const conflictSummary = useMemo(() => {
     if (!activeRequest?.extraction) {
@@ -205,6 +205,18 @@ export function AnalysisResults({
       activeRequest.additionalContext
     );
   }, [activeRequest]);
+
+  const gapSummary = useMemo(() => {
+    if (!activeRequest?.extraction) {
+      return null;
+    }
+    return analyzeProjectGaps(
+      activeRequest.extraction,
+      activeRequest.originalRequest,
+      activeRequest.additionalContext,
+      conflictSummary
+    );
+  }, [activeRequest, conflictSummary]);
 
   const scopeSummary = useMemo(() => {
     if (!activeRequest?.extraction) {
@@ -532,8 +544,13 @@ export function AnalysisResults({
             <button
               type="button"
               onClick={() => {
-                if (activeRequest.extraction?.functionalRequirements[0]) {
-                  setTraceModalItem(activeRequest.extraction.functionalRequirements[0]);
+                const extraction = activeRequest.extraction;
+                if (!extraction) {
+                  return;
+                }
+                const confirmedItem = getFirstConfirmedItem(extraction);
+                if (confirmedItem) {
+                  setTraceModalItem(confirmedItem);
                 }
               }}
               className="min-h-[40px] rounded-lg border border-slate-700 bg-[#0E1729] px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
@@ -572,6 +589,17 @@ export function AnalysisResults({
               }`}
             >
               Scope Guard ({scopeSummary?.totalItems ?? 0} items)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveWorkspaceTab('clarification-workspace')}
+              className={`min-h-[40px] rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                activeWorkspaceTab === 'clarification-workspace'
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'border border-slate-700 bg-[#0E1729] text-slate-300 hover:text-white'
+              }`}
+            >
+              Clarifications ({summary?.ambiguousAndMissingCount ?? 0} items)
             </button>
             <button
               type="button"
@@ -614,6 +642,26 @@ export function AnalysisResults({
             >
               Final Report ({projectReport?.readiness.readinessScore ?? 0}/100)
             </button>
+
+            {onSaveToVault && activeRequest.extraction && (
+              <button
+                type="button"
+                onClick={() =>
+                  onSaveToVault?.(
+                    activeRequest,
+                    activeRequest.extraction ?? null,
+                    activeRequest.signOffRecord ?? null,
+                    activeRequest.approvedScenario ?? null
+                  )
+                }
+                className={`min-h-[40px] rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+                  'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                }`}
+              >
+                <SaveIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Save to Vault
+              </button>
+            )}
           </div>
 
           {activeWorkspaceTab === 'gap-radar' && gapSummary ? (
@@ -622,6 +670,27 @@ export function AnalysisResults({
             <ConflictDetectorPanel summary={conflictSummary} projectName={activeRequest.projectName} />
           ) : activeWorkspaceTab === 'scope-guard' && scopeSummary ? (
             <ScopeGuardPanel summary={scopeSummary} projectName={activeRequest.projectName} />
+          ) : activeWorkspaceTab === 'clarification-workspace' && gapSummary && conflictSummary && scopeSummary ? (
+            <ClarificationWorkspacePanel
+              gapSummary={gapSummary}
+              conflictSummary={conflictSummary}
+              scopeSummary={scopeSummary}
+              resolvedClarificationIds={
+                activeRequest.signOffRecord?.resolvedClarificationIds ?? []
+              }
+              onAnswersChange={(answers) => {
+                // Answers are kept in component session state; no DB persistence per MVP
+              }}
+              onResolvedChange={(resolvedIds) => {
+                if (activeRequest.signOffRecord) {
+                  const updatedSignOff = {
+                    ...activeRequest.signOffRecord,
+                    resolvedClarificationIds: resolvedIds,
+                  };
+                  onUpdateSignOff?.(activeRequest.id, updatedSignOff);
+                }
+              }}
+            />
           ) : activeWorkspaceTab === 'client-review' && projectReport ? (
             <ClientReviewPanel
               report={projectReport}

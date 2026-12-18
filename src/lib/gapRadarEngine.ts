@@ -4,33 +4,55 @@ import type {
   GapRadarSummary,
   GapSeverity,
 } from '../types/gapRadar';
+import type { ConflictDetectorSummary } from '../types/conflictDetector';
 import type { StructuredExtractionResult } from '../types/request';
 
 const DEADLINE_KEYWORDS = [
   'deadline',
   'timeline',
   'launch',
-  'date',
+  'launch date',
   'schedule',
   'milestone',
   'q1',
   'q2',
   'q3',
   'q4',
-  '2025',
-  '2026',
-  '2027',
   'month',
   'week',
   'by ',
   'target',
+  'due',
+  'due date',
+  'delivery date',
+  'completion date',
+  'target date',
+  'ship date',
+  'go-live',
+  'timeframe',
+  'time frame',
+];
+
+const DEADLINE_DATE_PATTERNS: RegExp[] = [
+  /\b(end\s+of\s+(?:the\s+)?(?:year|quarter|month|week))\b/i,
+  /\b(by\s+(?:the\s+)?(?:end\s+of\s+)?(?:year|quarter|month|week|next\s+month))\b/i,
+  /\b(in|within)\s+\d+\s+(?:day|week|month|year)s?\b/i,
+  /\bby\s+(january|february|march|april|may|june|july|august|september|october|november|december)\b/i,
+  /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?\b/i,
+  /\bas\s+soon\s+as\s+possible\b/i,
+  /\bimmediately\b/i,
+  /\bq[1-4]\b/i,
+  /\b\d{4}\b/,
 ];
 
 const BUDGET_KEYWORDS = [
   'budget',
+  'budget ceiling',
   'cost',
+  'cost ceiling',
   'price',
   'pricing',
+  'pricing terms',
   'dollar',
   'usd',
   '$',
@@ -39,6 +61,20 @@ const BUDGET_KEYWORDS = [
   'funded',
   'payment',
   'grant',
+  'allocation',
+  'funding',
+  'investment',
+  'expense',
+  'expenses',
+  'financial ceiling',
+];
+
+const BUDGET_AMOUNT_PATTERNS: RegExp[] = [
+  /\$\s?\d[\d,]*(?:\.\d+)?/i,
+  /\$\s?\d+k\b/i,
+  /\b\d+k\s?(?:dollars|usd|budget)?\b/i,
+  /\b(?:usd|eur|gbp|cad|aud)\s?\d/i,
+  /\b\d+\s?(?:dollars|usd|euros|pounds)\b/i,
 ];
 
 const TECHNICAL_KEYWORDS = [
@@ -59,6 +95,18 @@ const TECHNICAL_KEYWORDS = [
   'java',
   'postgres',
   'sql',
+  'architecture',
+  'infrastructure',
+  'devops',
+  'ci/cd',
+  'deployment',
+  'sdk',
+  'library',
+  'npm',
+  'package',
+  'frontend',
+  'backend',
+  'full-stack',
 ];
 
 const DELIVERABLE_KEYWORDS = [
@@ -72,10 +120,19 @@ const DELIVERABLE_KEYWORDS = [
   'documentation',
   'design',
   'wireframe',
+  'output',
+  'handoff',
+  'final product',
+  'source code',
+  'application',
+  'website',
+  'mobile app',
+  'desktop app',
 ];
 
 const ACCEPTANCE_KEYWORDS = [
   'acceptance',
+  'acceptance criteria',
   'criteria',
   'test',
   'verify',
@@ -85,6 +142,14 @@ const ACCEPTANCE_KEYWORDS = [
   'metric',
   'sla',
   'performance',
+  'success criteria',
+  'sign-off',
+  'signoff',
+  'approved by',
+  'quality gate',
+  'definition of done',
+  'testing criteria',
+  'validation',
 ];
 
 const SCOPE_KEYWORDS = [
@@ -97,6 +162,14 @@ const SCOPE_KEYWORDS = [
   'v1',
   'version 1',
   'restriction',
+  'out of scope',
+  'excluded',
+  'in scope',
+  'included',
+  'v2',
+  'phase 2',
+  'not include',
+  'out-of-scope',
 ];
 
 function containsAnyKeyword(text: string, keywords: string[]): boolean {
@@ -104,17 +177,113 @@ function containsAnyKeyword(text: string, keywords: string[]): boolean {
   return keywords.some((kw) => lower.includes(kw));
 }
 
+function containsAnyPattern(text: string, patterns: RegExp[]): boolean {
+  return patterns.some((pattern) => pattern.test(text));
+}
+
+function hasDeadlineIndicator(text: string): boolean {
+  return (
+    containsAnyKeyword(text, DEADLINE_KEYWORDS) ||
+    containsAnyPattern(text, DEADLINE_DATE_PATTERNS)
+  );
+}
+
+function hasBudgetIndicator(text: string): boolean {
+  return (
+    containsAnyKeyword(text, BUDGET_KEYWORDS) ||
+    containsAnyPattern(text, BUDGET_AMOUNT_PATTERNS)
+  );
+}
+
+const SEVERITY_BASE_SCORE: Record<GapSeverity, number> = {
+  critical: 40,
+  high: 30,
+  medium: 20,
+  low: 10,
+};
+
+const CATEGORY_RELEVANCE_SCORE: Record<GapCategory, number> = {
+  deadline: 20,
+  budget: 20,
+  technical: 15,
+  deliverable: 15,
+  acceptance_criteria: 10,
+  scope_constraint: 10,
+  general: 5,
+};
+
+const GAP_CATEGORY_TO_CONFLICT_CATEGORIES: Record<
+  GapCategory,
+  string[]
+> = {
+  deadline: ['timeline'],
+  budget: ['budget'],
+  technical: ['technical'],
+  deliverable: ['deliverable'],
+  acceptance_criteria: [],
+  scope_constraint: ['scope'],
+  general: [],
+};
+
+export interface GapPriorityInput {
+  gap: DetectedGap;
+  conflictSummary?: ConflictDetectorSummary | null;
+  extraction?: StructuredExtractionResult;
+}
+
+export function computeGapPriority(input: GapPriorityInput): number {
+  const { gap, conflictSummary, extraction } = input;
+  let score = 0;
+
+  // Severity base (0-40)
+  score += SEVERITY_BASE_SCORE[gap.severity];
+
+  // Category relevance (0-20)
+  score += CATEGORY_RELEVANCE_SCORE[gap.category];
+
+  // Confidence boost (0-20) — only when available from extraction, never invented
+  if (extraction) {
+    const missingItem = extraction.missingInformation.find((mi) =>
+      mi.description
+        .toLowerCase()
+        .includes(gap.description.toLowerCase().slice(0, 20))
+    );
+    if (missingItem?.confidence === 'high') {
+      score += 20;
+    } else if (missingItem?.confidence === 'medium') {
+      score += 10;
+    } else if (missingItem?.confidence === 'low') {
+      score += 5;
+    }
+  }
+
+  // Conflict cross-reference boost (0-20)
+  if (conflictSummary) {
+    const relatedConflictCategories =
+      GAP_CATEGORY_TO_CONFLICT_CATEGORIES[gap.category];
+    const hasRelatedConflict = conflictSummary.conflicts.some((c) =>
+      relatedConflictCategories.includes(c.category)
+    );
+    if (hasRelatedConflict) {
+      score += 20;
+    }
+  }
+
+  return Math.min(100, score);
+}
+
 export function analyzeProjectGaps(
   extraction: StructuredExtractionResult,
   originalRequest: string,
-  additionalContext?: string
+  additionalContext?: string,
+  conflictSummary?: ConflictDetectorSummary | null
 ): GapRadarSummary {
   const combinedText = `${originalRequest}\n${additionalContext ?? ''}`;
   const gaps: DetectedGap[] = [];
   let gapCounter = 1;
 
   // 1. Check Deadline / Timeline
-  const hasDeadline = containsAnyKeyword(combinedText, DEADLINE_KEYWORDS);
+  const hasDeadline = hasDeadlineIndicator(combinedText);
   if (!hasDeadline) {
     gaps.push({
       id: `GAP-RADAR-${String(gapCounter++).padStart(2, '0')}`,
@@ -124,7 +293,7 @@ export function analyzeProjectGaps(
       description: 'The brief does not specify a target launch date, schedule milestones, or completion deadline.',
       impactRationale: 'Without a concrete deadline, project scoping, milestone gating, and resource planning become unconstrained and prone to delays.',
       clarificationQuestions: [
-        'What is the target target launch date or hard deadline for this project?',
+        'What is the target launch date or hard deadline for this project?',
         'Are there intermediate milestones or phase rollout dates?',
       ],
       sourceContext: 'Scanned original request and additional context.',
@@ -132,7 +301,7 @@ export function analyzeProjectGaps(
   }
 
   // 2. Check Budget / Pricing
-  const hasBudget = containsAnyKeyword(combinedText, BUDGET_KEYWORDS);
+  const hasBudget = hasBudgetIndicator(combinedText);
   if (!hasBudget) {
     gaps.push({
       id: `GAP-RADAR-${String(gapCounter++).padStart(2, '0')}`,
@@ -245,6 +414,15 @@ export function analyzeProjectGaps(
         sourceContext: `Extracted from item ${gapItem.id}`,
       });
     }
+  }
+
+  // Compute and attach priority scores to each gap
+  for (const gap of gaps) {
+    gap.priorityScore = computeGapPriority({
+      gap,
+      conflictSummary,
+      extraction,
+    });
   }
 
   const criticalCount = gaps.filter((g) => g.severity === 'critical').length;

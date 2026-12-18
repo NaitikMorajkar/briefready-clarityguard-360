@@ -13,6 +13,7 @@ import {
   type ExtractionServiceOutput,
   type ExtractProjectBriefOptions,
 } from '../services/extractionService.ts';
+import { createRateLimiter } from '../middleware/rateLimiter.ts';
 
 export type ExtractBriefFn = (
   input: ExtractionServiceInput,
@@ -111,6 +112,12 @@ export function createRequestsRouter(deps: RequestsRouterDeps = {}): Router {
   const router = Router();
   const extractBrief = deps.extractBrief ?? extractProjectBrief;
 
+  // Rate limiting for AI extraction endpoint (30 requests per minute per IP)
+  const extractionRateLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 30,
+  });
+
   // Guard when caller omits :id entirely (POST /api/requests/extract)
   router.post('/requests/extract', (_req, res) => {
     const payload = extractErrorResponseSchema.parse({
@@ -121,7 +128,7 @@ export function createRequestsRouter(deps: RequestsRouterDeps = {}): Router {
     res.status(400).json(payload);
   });
 
-  router.post('/requests/:id/extract', async (req, res) => {
+  router.post('/requests/:id/extract', extractionRateLimiter, async (req, res) => {
     const paramValidation = extractRequestParamsSchema.safeParse(req.params);
 
     if (!paramValidation.success) {

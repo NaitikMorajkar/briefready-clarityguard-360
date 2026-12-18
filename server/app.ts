@@ -24,7 +24,6 @@ export function createApp(options: CreateAppOptions = {}) {
       !requestOrigin ||
       configuredOrigins.includes('*') ||
       configuredOrigins.includes(requestOrigin) ||
-      /^https:\/\/[a-z0-9-]+\.netlify\.app$/i.test(requestOrigin) ||
       /^http:\/\/localhost:\d+$/i.test(requestOrigin);
 
     if (requestOrigin && isAllowed) {
@@ -33,6 +32,11 @@ export function createApp(options: CreateAppOptions = {}) {
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     }
+
+    // Security headers
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
     if (req.method === 'OPTIONS') {
       res.status(204).end();
